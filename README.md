@@ -1,0 +1,69 @@
+# Yamaha DME for Home Assistant
+
+Control a Yamaha **DME64N, DME24N or DME Satellite** from Home Assistant over the RS-232C
+*DME Remote Control Protocol* (V3.1). Any parameter you register in DME Designer's
+**Remote Control Setup List** becomes a Home Assistant entity. Changes made on the DME
+(front panel, DME Designer, scene recall, GPI) show up in Home Assistant right away, with no polling.
+
+## Hardware
+
+* Connect to the DME's rear **REMOTE** port with a **crossover (null-modem)** D-sub 9 cable
+  (RxD/TxD crossed). A USB-serial adapter on the Home Assistant host is fine.
+* On the DME, set the remote port to RS-232C:
+  * DME64N/24N firmware 3.5 or older: *Utility → Misc → Remote = "Remote Ctrl (232C)"*
+  * firmware 3.8 or newer: *Utility → Remote → Rmt Ctrl = "Remote (RS-232C)"*
+* The serial settings are fixed by the DME (38400 baud, 8N1, no flow control). You don't configure them.
+* A network serial bridge (e.g. ser2net) also works: enter `socket://host:port` as the port.
+
+## Installation
+
+HACS → *Custom repositories* → add `https://github.com/greatmastix/Yamaha-DME-Homeassistant`
+(category *Integration*), install **Yamaha DME**, restart Home Assistant, then
+*Settings → Devices & services → Add integration → Yamaha DME*. Requires Home Assistant 2026.11+.
+
+## Configuration
+
+1. Pick the serial port. The integration checks that the DME answers.
+2. Fill in the **Remote Control Setup List**: press **+** for each row in DME Designer and
+   copy *Index, Function, Parameter, Min, Max* and *Type* as shown there.
+
+| Index | Function | Parameter | Min | Max | Type | Becomes |
+|---|---|---|---|---|---|---|
+| 1 | Parameter Value Edit | `Component:Main:Fader:1:1:Level` | -13801 | 1000 | dB | number, −138…+10 dB |
+| 3 | Parameter Value Edit | `Component:Speaker Processor:Band:1:1:LPFFrequency` | 20 | 20000 | -- | number, Hz |
+| 4 | Level Meter | `Component:Audio Detector` | | | | binary sensor (on while above threshold) |
+| 5 | Parameter Value Edit | `Component:Audio Detector:Detect:1:1:Threshold` | -90 | 0 | -- | number, dB |
+
+The entity name, unit, scale and type are guessed from the parameter path:
+
+| Parameter ends in / row | Entity |
+|---|---|
+| `Level`, `Gain`, `Threshold`, … or type *dB* / *Curve Table* | number in dB |
+| `Frequency` | number in Hz |
+| `On`, `Mute`, `Bypass`, `Polarity`, … or Min 0 / Max 1 | switch |
+| `Position`, `Source`, `Select` | select (add *Option labels* such as `Mic, Line, Aux`) |
+| Level Meter on an Audio Detector | binary sensor |
+| other Level Meter | sensor (loudest channel, dB) |
+
+Use the optional columns to override a guess. **Scale** is the protocol value per displayed
+unit: the protocol sends dB × 100 (`-1800` = −18 dB), so dB parameters default to 100.
+You can edit the table later under the integration's **Configure** button.
+
+## Behaviour and limits
+
+* Only parameters on the Remote Control Setup List (max. 256) can be controlled. The DME can't
+  report parameter names or ranges, which is why you enter the table.
+* Commands are sent at most every 70 ms and rapid slider moves are merged (the DME needs ≥ 60 ms).
+* After a scene recall on the DME, all parameters are read again.
+* Entities become unavailable when the DME stops answering and recover automatically.
+* Home Assistant startup is never blocked: the connection is made in the background.
+
+## Development
+
+```bash
+pip install -r requirements_test.txt
+pytest
+```
+
+`tests/test_protocol.py`, `test_params.py` and `test_client.py` need only plain Python
+(`cd tests && python -m unittest`).
