@@ -1,0 +1,13 @@
+{
+  "domain": "yamaha_dme",
+  "name": "Yamaha DME",
+  "codeowners": ["@greatmastix"],
+  "config_flow": true,
+  "dependencies": ["usb"],
+  "documentation": "https://github.com/greatmastix/Yamaha-DME-Homeassistant",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/greatmastix/Yamaha-DME-Homeassistant/issues",
+  "requirements": ["serialx>=1.15.1"],
+  "version": "0.1.0"
+}

@@ -1,0 +1,56 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to the DME",
+        "description": "The DME must be connected to its REMOTE port with an RS-232C crossover cable. A ser2net bridge works too: enter socket://host:port.",
+        "data": { "name": "Name", "port": "Serial port" }
+      },
+      "parameters": {
+        "title": "Remote Control Setup List",
+        "description": "Add one row per entry of the Remote Control Setup List in DME Designer and copy Index, Function, Parameter, Min, Max and Type exactly as shown there. Name, unit, scale and entity type are guessed from the parameter; fill them in only to override.",
+        "data": { "parameters": "Parameters" }
+      }
+    },
+    "error": {
+      "no_response": "No answer from the DME. Check the crossover (null-modem) cable and set the DME Remote parameter to \"Remote Ctrl (232C)\" (Utility > Misc).",
+      "invalid_index": "Row {row}: index must be a number from 1 to 256.",
+      "duplicate_index": "Row {row}: this index is already used by another row.",
+      "invalid_function": "Row {row}: unknown function.",
+      "invalid_type": "Row {row}: unknown type.",
+      "invalid_scale": "Row {row}: scale must be greater than 0.",
+      "invalid_control": "Row {row}: this entity type cannot be used for a Parameter Value Edit row.",
+      "meter_control": "Row {row}: a Level Meter row can only be a sensor or binary sensor.",
+      "min_not_below_max": "Row {row}: Min must be lower than Max.",
+      "min_max_required": "Row {row}: Min and Max are required for a number.",
+      "select_needs_integers": "Row {row}: a select needs whole-number Min and Max.",
+      "select_too_many": "Row {row}: a select can have at most 256 options.",
+      "duplicate_labels": "Row {row}: option labels must be unique."
+    },
+    "abort": { "already_configured": "This serial port is already configured." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Remote Control Setup List",
+        "description": "Add one row per entry of the Remote Control Setup List in DME Designer and copy Index, Function, Parameter, Min, Max and Type exactly as shown there. Name, unit, scale and entity type are guessed from the parameter; fill them in only to override.",
+        "data": { "parameters": "Parameters" }
+      }
+    },
+    "error": {
+      "no_response": "No answer from the DME. Check the crossover (null-modem) cable and set the DME Remote parameter to \"Remote Ctrl (232C)\" (Utility > Misc).",
+      "invalid_index": "Row {row}: index must be a number from 1 to 256.",
+      "duplicate_index": "Row {row}: this index is already used by another row.",
+      "invalid_function": "Row {row}: unknown function.",
+      "invalid_type": "Row {row}: unknown type.",
+      "invalid_scale": "Row {row}: scale must be greater than 0.",
+      "invalid_control": "Row {row}: this entity type cannot be used for a Parameter Value Edit row.",
+      "meter_control": "Row {row}: a Level Meter row can only be a sensor or binary sensor.",
+      "min_not_below_max": "Row {row}: Min must be lower than Max.",
+      "min_max_required": "Row {row}: Min and Max are required for a number.",
+      "select_needs_integers": "Row {row}: a select needs whole-number Min and Max.",
+      "select_too_many": "Row {row}: a select can have at most 256 options.",
+      "duplicate_labels": "Row {row}: option labels must be unique."
+    }
+  }
+}

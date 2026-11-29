@@ -1,0 +1,76 @@
+"""End-to-end tests: config entry -> entities -> simulated DME."""
+
+from __future__ import annotations
+
+import asyncio
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.yamaha_dme.const import CONF_PARAMETERS, CONF_PORT, DOMAIN
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+
+from test_params import USER_ROWS
+
+
+async def wait_for_state(hass: HomeAssistant, entity_id: str, expected: str) -> None:
+    async with asyncio.timeout(3):
+        while (state := hass.states.get(entity_id)) is None or state.state != expected:
+            await asyncio.sleep(0.02)
+
+
+async def setup_entry(hass: HomeAssistant) -> MockConfigEntry:
+    hass.config.components.add("usb")  # the serial port selector dependency
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Yamaha DME",
+        data={CONF_PORT: "/dev/ttyUSB0"},
+        options={CONF_PARAMETERS: USER_ROWS},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_entities_follow_dme(hass: HomeAssistant, mock_serial) -> None:
+    dme = mock_serial
+    entry = await setup_entry(hass)
+
+    await wait_for_state(hass, "number.yamaha_dme_main_level", "-20")
+    await wait_for_state(hass, "number.yamaha_dme_speaker_processor_lpf_frequency", "2000")
+    await wait_for_state(hass, "number.yamaha_dme_audio_detector_threshold", "-40")
+    await wait_for_state(hass, "binary_sensor.yamaha_dme_audio_detector", "off")
+
+    # HA -> DME
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.yamaha_dme_main_level", "value": -6.5},
+        blocking=True,
+    )
+    assert dme.params[1] == -650
+
+    # DME -> HA (front panel change, audio detector trigger)
+    dme.send("PRM 0 2 -1000")
+    await wait_for_state(hass, "number.yamaha_dme_sub_level", "-10")
+    dme.send("MTR 0 4 CUR 1 HOLD 1")
+    await wait_for_state(hass, "binary_sensor.yamaha_dme_audio_detector", "on")
+
+    # Scene recall on the DME triggers a full re-read.
+    dme.params[3] = 400
+    dme.send("SCN 0 2")
+    await wait_for_state(hass, "number.yamaha_dme_speaker_processor_lpf_frequency", "400")
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert "QCMT 0 4 0" in dme.received
+
+
+async def test_unavailable_when_dme_silent(hass: HomeAssistant, mock_serial) -> None:
+    dme = mock_serial
+    entry = await setup_entry(hass)
+    await wait_for_state(hass, "number.yamaha_dme_main_level", "-20")
+
+    dme.disconnect()
+    await wait_for_state(hass, "number.yamaha_dme_main_level", "unavailable")
+    await hass.config_entries.async_unload(entry.entry_id)
