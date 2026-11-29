@@ -20,7 +20,6 @@ async def wait_for_state(hass: HomeAssistant, entity_id: str, expected: str) -> 
 
 
 async def setup_entry(hass: HomeAssistant) -> MockConfigEntry:
-    hass.config.components.add("usb")  # the serial port selector dependency
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Yamaha DME",
