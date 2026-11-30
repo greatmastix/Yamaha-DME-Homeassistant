@@ -19,12 +19,12 @@ async def wait_for_state(hass: HomeAssistant, entity_id: str, expected: str) -> 
             await asyncio.sleep(0.02)
 
 
-async def setup_entry(hass: HomeAssistant) -> MockConfigEntry:
+async def setup_entry(hass: HomeAssistant, rows: list[dict] = USER_ROWS) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Yamaha DME",
         data={CONF_PORT: "/dev/ttyUSB0"},
-        options={CONF_PARAMETERS: USER_ROWS},
+        options={CONF_PARAMETERS: rows},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -63,6 +63,23 @@ async def test_entities_follow_dme(hass: HomeAssistant, mock_serial) -> None:
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
     assert "QCMT 0 4 0" in dme.received
+
+
+async def test_media_player_volume(hass: HomeAssistant, mock_serial) -> None:
+    dme = mock_serial
+    row = {**USER_ROWS[0], "min": -40, "max": 10, "step": 5, "control": "media_player"}
+    entry = await setup_entry(hass, [row])
+    entity_id = "media_player.yamaha_dme_main_level"
+    await wait_for_state(hass, entity_id, "on")
+    assert hass.states.get(entity_id).attributes["volume_level"] == 0.4  # -20 dB
+
+    await hass.services.async_call(
+        "media_player", "volume_set", {"entity_id": entity_id, "volume_level": 0.5}, blocking=True
+    )
+    assert dme.params[1] == -1500
+    await hass.services.async_call("media_player", "volume_up", {"entity_id": entity_id}, blocking=True)
+    assert dme.params[1] == -1000
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_unavailable_when_dme_silent(hass: HomeAssistant, mock_serial) -> None:

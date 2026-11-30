@@ -52,6 +52,7 @@ CONTROL_AUTO = "auto"
 CONTROL_NUMBER = "number"
 CONTROL_SWITCH = "switch"
 CONTROL_SELECT = "select"
+CONTROL_MEDIA_PLAYER = "media_player"
 CONTROL_SENSOR = "sensor"
 CONTROL_BINARY_SENSOR = "binary_sensor"
 CONTROLS = (
@@ -59,6 +60,7 @@ CONTROLS = (
     CONTROL_NUMBER,
     CONTROL_SWITCH,
     CONTROL_SELECT,
+    CONTROL_MEDIA_PLAYER,
     CONTROL_SENSOR,
     CONTROL_BINARY_SENSOR,
 )
@@ -313,7 +315,7 @@ def resolve_row(row: Mapping[str, Any], position: int = 1) -> ParameterSpec:
         raise RowError("meter_control", position)
     if function == FUNCTION_PARAMETER and control in (CONTROL_SENSOR, CONTROL_BINARY_SENSOR):
         raise RowError("invalid_control", position)
-    if control == CONTROL_NUMBER and (minimum is None or maximum is None):
+    if control in (CONTROL_NUMBER, CONTROL_MEDIA_PLAYER) and (minimum is None or maximum is None):
         raise RowError("min_max_required", position)
     if control == CONTROL_SELECT:
         if minimum is None or maximum is None or not float(minimum).is_integer() or not float(maximum).is_integer():

@@ -88,6 +88,7 @@ class RowTests(unittest.TestCase):
             ({"index": 1, "parameter": "C:A:B:1:1:Level", "min": 5, "max": 1}, "min_not_below_max"),
             ({"index": 1, "parameter": "C:A:B:1:1:Gain"}, "min_max_required"),
             ({"index": 1, "function": "level_meter", "control": "number"}, "meter_control"),
+            ({"index": 1, "parameter": "C:A:B:1:1:Level", "control": "media_player"}, "min_max_required"),
         ]
         for row, key in cases:
             with self.subTest(key=key):
