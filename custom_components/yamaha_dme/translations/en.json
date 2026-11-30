@@ -8,7 +8,7 @@
       },
       "parameters": {
         "title": "Remote Control Setup List",
-        "description": "Add one row per entry of the Remote Control Setup List in DME Designer and copy Index, Function, Parameter, Min, Max and Type exactly as shown there. Name, unit, scale and entity type are guessed from the parameter; fill them in only to override.",
+        "description": "Add one row per entry of the Remote Control Setup List in DME Designer and copy Index, Function, Parameter, Min, Max and Type exactly as shown there. Name, unit, scale, step and entity type are guessed from the parameter; fill them in only to override.",
         "data": { "parameters": "Parameters" }
       }
     },
@@ -19,6 +19,7 @@
       "invalid_function": "Row {row}: unknown function.",
       "invalid_type": "Row {row}: unknown type.",
       "invalid_scale": "Row {row}: scale must be greater than 0.",
+      "invalid_step": "Row {row}: step must be greater than 0.",
       "invalid_control": "Row {row}: this entity type cannot be used for a Parameter Value Edit row.",
       "meter_control": "Row {row}: a Level Meter row can only be a sensor or binary sensor.",
       "min_not_below_max": "Row {row}: Min must be lower than Max.",
@@ -33,7 +34,7 @@
     "step": {
       "init": {
         "title": "Remote Control Setup List",
-        "description": "Add one row per entry of the Remote Control Setup List in DME Designer and copy Index, Function, Parameter, Min, Max and Type exactly as shown there. Name, unit, scale and entity type are guessed from the parameter; fill them in only to override.",
+        "description": "Add one row per entry of the Remote Control Setup List in DME Designer and copy Index, Function, Parameter, Min, Max and Type exactly as shown there. Name, unit, scale, step and entity type are guessed from the parameter; fill them in only to override.",
         "data": { "parameters": "Parameters" }
       }
     },
@@ -44,6 +45,7 @@
       "invalid_function": "Row {row}: unknown function.",
       "invalid_type": "Row {row}: unknown type.",
       "invalid_scale": "Row {row}: scale must be greater than 0.",
+      "invalid_step": "Row {row}: step must be greater than 0.",
       "invalid_control": "Row {row}: this entity type cannot be used for a Parameter Value Edit row.",
       "meter_control": "Row {row}: a Level Meter row can only be a sensor or binary sensor.",
       "min_not_below_max": "Row {row}: Min must be lower than Max.",

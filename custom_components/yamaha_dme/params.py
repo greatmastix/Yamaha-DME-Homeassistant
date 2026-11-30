@@ -3,7 +3,7 @@
 Each row the user enters mirrors one row of DME Designer's *Remote Control
 Setup List*: index, function, parameter path, min, max and type. From that
 we derive the Home Assistant entity type, unit and value scaling. Optional
-columns (name, unit, scale, control, labels) override the guesses.
+columns (name, unit, scale, step, control, labels) override the guesses.
 
 This module has no Home Assistant dependency.
 """
@@ -35,6 +35,7 @@ ROW_TYPE = "type"
 ROW_NAME = "name"
 ROW_UNIT = "unit"
 ROW_SCALE = "scale"
+ROW_STEP = "step"
 ROW_CONTROL = "control"
 ROW_LABELS = "labels"
 
@@ -51,6 +52,7 @@ CONTROL_AUTO = "auto"
 CONTROL_NUMBER = "number"
 CONTROL_SWITCH = "switch"
 CONTROL_SELECT = "select"
+CONTROL_MEDIA_PLAYER = "media_player"
 CONTROL_SENSOR = "sensor"
 CONTROL_BINARY_SENSOR = "binary_sensor"
 CONTROLS = (
@@ -58,6 +60,7 @@ CONTROLS = (
     CONTROL_NUMBER,
     CONTROL_SWITCH,
     CONTROL_SELECT,
+    CONTROL_MEDIA_PLAYER,
     CONTROL_SENSOR,
     CONTROL_BINARY_SENSOR,
 )
@@ -100,6 +103,7 @@ class ParameterSpec:
     min: float | None
     max: float | None
     labels: tuple[str, ...] = ()
+    step_size: float | None = None
 
     # ----------------------------------------------------------- helpers
 
@@ -120,7 +124,9 @@ class ParameterSpec:
 
     @property
     def step(self) -> float:
-        """Return a sensible UI step."""
+        """Return the step set by the user, or a sensible default."""
+        if self.step_size:
+            return self.step_size
         if self.curve:
             return 0.05
         if self.unit == UNIT_DB:
@@ -142,6 +148,8 @@ class ParameterSpec:
         """Convert a Home Assistant value to the protocol value."""
         if self.curve:
             return db_to_curve_position(value, self.curve_max_db)
+        if self.step_size:
+            value = round(value / self.step_size) * self.step_size
         if self.min is not None:
             value = max(self.min, value)
         if self.max is not None:
@@ -278,6 +286,9 @@ def resolve_row(row: Mapping[str, Any], position: int = 1) -> ParameterSpec:
         scale = 100.0 if unit == UNIT_DB else 1.0
     if scale <= 0:
         raise RowError("invalid_scale", position)
+    step = _to_float(row.get(ROW_STEP))
+    if step is not None and step <= 0:
+        raise RowError("invalid_step", position)
 
     # DME Designer shows dB method faders as raw values (-13801 .. 1000) and
     # other parameters in display units (-90 .. 0). Normalise to display units.
@@ -304,7 +315,7 @@ def resolve_row(row: Mapping[str, Any], position: int = 1) -> ParameterSpec:
         raise RowError("meter_control", position)
     if function == FUNCTION_PARAMETER and control in (CONTROL_SENSOR, CONTROL_BINARY_SENSOR):
         raise RowError("invalid_control", position)
-    if control == CONTROL_NUMBER and (minimum is None or maximum is None):
+    if control in (CONTROL_NUMBER, CONTROL_MEDIA_PLAYER) and (minimum is None or maximum is None):
         raise RowError("min_max_required", position)
     if control == CONTROL_SELECT:
         if minimum is None or maximum is None or not float(minimum).is_integer() or not float(maximum).is_integer():
@@ -331,6 +342,7 @@ def resolve_row(row: Mapping[str, Any], position: int = 1) -> ParameterSpec:
         min=minimum,
         max=maximum,
         labels=labels,
+        step_size=step,
     )
 
 
