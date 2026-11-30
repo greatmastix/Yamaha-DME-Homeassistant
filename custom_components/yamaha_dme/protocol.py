@@ -60,7 +60,7 @@ class Notification:
     kind: str
     raw: str
     index: int | None = None
-    value: int | None = None
+    value: float | None = None
     scene: int | None = None
     name: str | None = None
     mute: bool | None = None
@@ -82,6 +82,15 @@ def _int(token: str) -> int:
         return int(token)
     except ValueError as err:
         raise DmeProtocolError(f"Expected an integer, got {token!r}") from err
+
+
+def _number(token: str) -> float:
+    """Parse a parameter value; non-dB parameters may be sent as "2000.000000"."""
+    try:
+        value = float(token)
+    except ValueError as err:
+        raise DmeProtocolError(f"Expected a number, got {token!r}") from err
+    return int(value) if value.is_integer() else value
 
 
 def _strip_reserved(tokens: list[str], expected_after: int) -> list[str]:
@@ -121,7 +130,7 @@ def parse_line(line: str) -> Ack | Notification | None:
         args = _strip_reserved(args, 2)
         if len(args) < 2:
             raise DmeProtocolError(f"Malformed {kind}: {line!r}")
-        return Notification(kind, line, index=_int(args[0]), value=_int(args[1]))
+        return Notification(kind, line, index=_int(args[0]), value=_number(args[1]))
 
     if kind in (NOTIFY_SCN, NOTIFY_CSN):
         args = _strip_reserved(args, 1)

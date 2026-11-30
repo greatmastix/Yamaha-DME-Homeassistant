@@ -17,6 +17,8 @@ class ParseTests(unittest.TestCase):
     def test_prm_vol(self) -> None:
         prm = p.parse_line("PRM 0 3 -2000")
         self.assertEqual((prm.kind, prm.index, prm.value), ("PRM", 3, -2000))
+        self.assertEqual(p.parse_line("PRM 0 3 2000.000000").value, 2000)
+        self.assertEqual(p.parse_line("PRM 0 3 31.500000").value, 31.5)
         vol = p.parse_line("VOL 0 4 423\r\n")
         self.assertEqual((vol.kind, vol.index, vol.value), ("VOL", 4, 423))
         self.assertEqual(vol.key, ("VOL", 4))
