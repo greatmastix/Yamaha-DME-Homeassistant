@@ -74,9 +74,16 @@ class RowTests(unittest.TestCase):
         self.assertEqual((spec.name, spec.scale), ("Thr", 1.0))
         self.assertEqual(spec.native_to_raw(-40), -40)
 
+    def test_step(self) -> None:
+        spec = m.resolve_row({"index": 2, "parameter": "Component:Sub:Fader:1:1:Level", "min": -13801, "max": 1000, "type": "db", "step": 3})
+        self.assertEqual(spec.step, 3)
+        self.assertEqual(spec.native_to_raw(-7.01), -600)
+        self.assertEqual(spec.native_to_raw(-138.01), -13800)
+
     def test_errors(self) -> None:
         cases = [
             ({"index": 0}, "invalid_index"),
+            ({"index": 1, "parameter": "C:A:B:1:1:Level", "min": -90, "max": 0, "step": 0}, "invalid_step"),
             ({"index": 300}, "invalid_index"),
             ({"index": 1, "parameter": "C:A:B:1:1:Level", "min": 5, "max": 1}, "min_not_below_max"),
             ({"index": 1, "parameter": "C:A:B:1:1:Gain"}, "min_max_required"),

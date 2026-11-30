@@ -40,6 +40,7 @@ from .params import (
     ROW_NAME,
     ROW_PARAMETER,
     ROW_SCALE,
+    ROW_STEP,
     ROW_TYPE,
     ROW_UNIT,
     TYPE_CURVE,
@@ -98,6 +99,10 @@ ROW_SELECTOR = ObjectSelector(
             ROW_UNIT: _field("Unit (optional)", TextSelector()),
             ROW_SCALE: _field(
                 "Scale: protocol value per unit (optional)",
+                NumberSelector(NumberSelectorConfig(min=0.001, step="any", mode=NumberSelectorMode.BOX)),
+            ),
+            ROW_STEP: _field(
+                "Step: slider increment, e.g. 1 or 3 (optional)",
                 NumberSelector(NumberSelectorConfig(min=0.001, step="any", mode=NumberSelectorMode.BOX)),
             ),
             ROW_CONTROL: _field(

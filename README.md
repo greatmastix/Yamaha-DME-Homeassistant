@@ -47,6 +47,8 @@ The entity name, unit, scale and type are guessed from the parameter path:
 
 Use the optional columns to override a guess. **Scale** is the protocol value per displayed
 unit: the protocol sends dB × 100 (`-1800` = −18 dB), so dB parameters default to 100.
+**Step** sets the slider increment (default 0.1 dB); values are rounded to multiples of it,
+e.g. Step 3 gives …, −6, −3, 0, +3 dB.
 You can edit the table later under the integration's **Configure** button.
 
 ## Behaviour and limits
