@@ -72,6 +72,10 @@ class DmeHub:
             )
         except DmeError as err:
             raise HomeAssistantError(f"Setting {spec.name} failed: {err}") from err
+        finally:
+            # Always refresh, so the UI snaps to the DME's value even when the
+            # DME clamped the request or rejected it and the value didn't change.
+            self._notify(spec.index)
 
     # ------------------------------------------------------------ internals
 

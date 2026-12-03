@@ -283,7 +283,9 @@ def resolve_row(row: Mapping[str, Any], position: int = 1) -> ParameterSpec:
 
     scale = _to_float(row.get(ROW_SCALE))
     if scale is None:
-        scale = 100.0 if unit == UNIT_DB else 1.0
+        # Only "dB" type rows use dB x 100 (e.g. -13801..1000); "--" rows are
+        # reported in the units DME Designer shows (e.g. -90..0, 20..20000).
+        scale = 100.0 if type_ == TYPE_DB else 1.0
     if scale <= 0:
         raise RowError("invalid_scale", position)
     step = _to_float(row.get(ROW_STEP))
