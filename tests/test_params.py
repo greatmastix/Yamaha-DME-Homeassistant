@@ -45,7 +45,7 @@ class UserListTests(unittest.TestCase):
         self.assertEqual((det.name, det.control), ("Audio Detector", "binary_sensor"))
         thr = self.specs[5]
         self.assertEqual((thr.name, thr.unit, thr.min, thr.max), ("Audio Detector Threshold", "dB", -90, 0))
-        self.assertEqual(thr.native_to_raw(-40), -4000)
+        self.assertEqual((thr.scale, thr.native_to_raw(-40)), (1.0, -40))
 
 
 class RowTests(unittest.TestCase):

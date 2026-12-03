@@ -65,6 +65,23 @@ async def test_entities_follow_dme(hass: HomeAssistant, mock_serial) -> None:
     assert "QCMT 0 4 0" in dme.received
 
 
+async def test_ui_refreshes_when_dme_keeps_its_value(hass: HomeAssistant, mock_serial) -> None:
+    dme = mock_serial
+    entry = await setup_entry(hass)
+    entity_id = "number.yamaha_dme_audio_detector_threshold"
+    await wait_for_state(hass, entity_id, "-40")
+    before = hass.states.get(entity_id).last_reported
+
+    # The DME clamps or ignores the request and echoes its unchanged value.
+    dme._cmd_spr = lambda args: ["SPR OK", f"PRM 0 {args[1]} {dme.params[int(args[1])]}"]
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity_id, "value": -10}, blocking=True
+    )
+    state = hass.states.get(entity_id)
+    assert (state.state, state.last_reported > before) == ("-40", True)
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_media_player_volume(hass: HomeAssistant, mock_serial) -> None:
     dme = mock_serial
     row = {**USER_ROWS[0], "min": -40, "max": 10, "step": 5, "control": "media_player"}

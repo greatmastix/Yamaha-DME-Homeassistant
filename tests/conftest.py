@@ -18,7 +18,7 @@ def auto_enable_custom_integrations(hass, enable_custom_integrations):
 @pytest.fixture
 def dme() -> FakeDme:
     """A DME with the user's setup list loaded."""
-    return FakeDme(params={1: -2000, 2: 0, 3: 2000, 5: -4000}, meters={4: [-5000]})
+    return FakeDme(params={1: -2000, 2: 0, 3: 2000, 5: -40}, meters={4: [-5000]})
 
 
 @pytest.fixture
