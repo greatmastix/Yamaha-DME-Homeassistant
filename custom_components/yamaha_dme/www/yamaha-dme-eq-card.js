@@ -318,6 +318,7 @@ class YamahaDmeEqCard extends HTMLElement {
     const index = Number(element.dataset.index);
     const point = this._points[index];
     let grab; // offset between finger and point, so the point doesn't jump
+    let start; // where the press began, until it becomes a drag
     const position = (event) => {
       const box = this._graph.getBoundingClientRect();
       return [event.clientX - box.left, event.clientY - box.top];
@@ -327,16 +328,22 @@ class YamahaDmeEqCard extends HTMLElement {
       if (event.button || this._value(point.frequency) === undefined) return;
       const [x, y] = position(event);
       grab = [x - this._pointX(point), y - this._pointY(point)];
+      start = [x, y];
       element.setPointerCapture(event.pointerId);
     });
     element.addEventListener("pointermove", (event) => {
       if (!grab) return;
       const [x, y] = position(event);
+      if (start && Math.hypot(x - start[0], y - start[1]) < 4) return; // a shaky click is not a drag
+      start = undefined;
       const scales = this._scales();
       this._set(point.frequency, Math.round(scales.f(x - grab[0])));
       if (point.gain) this._set(point.gain, Math.round(scales.db(y - grab[1]) * 10) / 10);
     });
     for (const type of ["pointerup", "pointercancel"]) element.addEventListener(type, () => (grab = undefined));
+    element.addEventListener("dblclick", () => {
+      if (this._value(point.gain) !== undefined) this._set(point.gain, 0);
+    });
     element.addEventListener("focus", () => this._select(index));
     element.addEventListener("wheel", (event) => {
       if (!point.q || this._value(point.q) === undefined) return;

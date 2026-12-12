@@ -36,6 +36,9 @@ class DmeHub:
         self.values: dict[int, Any] = {}
         self._listeners: defaultdict[int, list[Callable[[], None]]] = defaultdict(list)
         self._sync_task: asyncio.Task[None] | None = None
+        self._meter_cycle = METER_CYCLE_MS
+        self._meter_subscribers: list[tuple[int, int, Callable[[protocol.Notification], None]]] = []
+        self._meter_stored: dict[int, float] = {}  # time of the last meter value given to entities
         client.add_notification_listener(self._on_notification)
         client.add_availability_listener(self._on_availability)
 
@@ -64,6 +67,22 @@ class DmeHub:
         self._listeners[index].append(update)
         return lambda: self._listeners[index].remove(update)
 
+    @callback
+    def subscribe_meter(
+        self, index: int, cycle_ms: int, update: Callable[[protocol.Notification], None]
+    ) -> Callable[[], None]:
+        """Call ``update`` with every reading of a meter, at least every ``cycle_ms``."""
+        subscriber = (index, cycle_ms, update)
+        self._meter_subscribers.append(subscriber)
+        self._update_meter_cycle()
+
+        @callback
+        def unsubscribe() -> None:
+            self._meter_subscribers.remove(subscriber)
+            self._update_meter_cycle()
+
+        return unsubscribe
+
     async def async_set(self, spec: ParameterSpec, raw: int) -> None:
         """Send a new value; rapid changes to the same index are coalesced."""
         try:
@@ -89,6 +108,17 @@ class DmeHub:
         if note.kind in (protocol.NOTIFY_PRM, protocol.NOTIFY_VOL):
             value: Any = note.value
         elif note.kind == protocol.NOTIFY_MTR:
+            for index, _, update in self._meter_subscribers:
+                if index == note.index:
+                    update(note)
+            # Entities stay at their normal rate while a card asks for a faster one.
+            now = self.hass.loop.time()
+            if (
+                self._meter_cycle < METER_CYCLE_MS
+                and now - self._meter_stored.get(note.index, 0) < METER_CYCLE_MS / 1000
+            ):
+                return
+            self._meter_stored[note.index] = now
             value = note.current
         elif note.kind == protocol.NOTIFY_SCN:
             # A scene changes many parameters without notifying each one.
@@ -114,14 +144,25 @@ class DmeHub:
 
     async def _sync(self) -> None:
         """Read every parameter and (re)start the level meters."""
+        for spec in self.specs:
+            if not spec.is_meter:
+                await self._send(protocol.get_parameter(spec.index, curve=spec.curve))
+        await self._start_meters()
+
+    async def _start_meters(self) -> None:
         meters = [s for s in self.specs if s.is_meter]
         if meters:
-            await self._send(protocol.set_meter_cycle(METER_CYCLE_MS))
-        for spec in self.specs:
-            if spec.is_meter:
-                await self._send(protocol.start_cyclic_meter(spec.index))
-            else:
-                await self._send(protocol.get_parameter(spec.index, curve=spec.curve))
+            await self._send(protocol.set_meter_cycle(self._meter_cycle))
+        for spec in meters:
+            await self._send(protocol.start_cyclic_meter(spec.index))
+
+    def _update_meter_cycle(self) -> None:
+        """Use the fastest rate any card asks for."""
+        cycle = min([METER_CYCLE_MS, *(cycle for _, cycle, _ in self._meter_subscribers)])
+        if cycle != self._meter_cycle:
+            self._meter_cycle = cycle
+            if self.available:
+                self.hass.async_create_background_task(self._start_meters(), "yamaha_dme_meters")
 
     async def _send(self, command: protocol.Command) -> None:
         try:

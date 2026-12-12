@@ -74,6 +74,7 @@ of an equalizer and the card finds all bands and the low-pass of that component.
 the Remote Control Setup List later appear by themselves. Use one card per equalizer.
 
 * Drag a point sideways for frequency and up or down for gain. Values are sent while you drag.
+* Double-click a point to set its gain back to 0 dB. Frequency and Q stay as they are.
 * The slider (or the mouse wheel over a point) sets Q. Arrow keys work too.
 * Add *Frequency, Gain* and *Q* of each band to the Remote Control Setup List. Gain and Q are optional.
 
@@ -101,6 +102,26 @@ After an update and restart, pages that are still open offer to refresh themselv
 The curve is calculated, not measured. All bands are drawn as bell filters. The gain axis follows the gain entity's Min and Max, so lower
 its Max in the table (e.g. to `600` for +6 dB) to limit how much you can boost. The DME sends Q as a position from 0 to 112;
 the card shows it as Q 63…0.1. Set `q_range: [Q at Min, Q at Max]` if your parameter differs.
+
+## Level meter card
+
+*Edit dashboard → Add card → Yamaha DME level meters* shows live levels with one bar per channel and
+a peak mark. Add the meters to the Remote Control Setup List as *Level Meter* first.
+
+```yaml
+type: custom:yamaha-dme-meter-card
+entities:
+  - sensor.yamaha_dme_sub_pre
+  - sensor.yamaha_dme_sub_post
+name: Levels
+min: -60        # left end of the scale in dB
+interval: 100   # ms between readings (50-500)
+```
+
+* The card smooths the movement between readings, so the bars run slightly behind the sound.
+* The DME only sends fast readings while the card is visible, and they bypass the history database.
+  The sensors themselves update every 0.5 s as before.
+* All meters share the serial connection. If other controls react slowly, use a longer interval.
 
 ## Behaviour and limits
 

@@ -4,19 +4,28 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from unittest.mock import Mock
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.yamaha_dme.const import CONF_PARAMETERS, CONF_PORT, DOMAIN
+from custom_components.yamaha_dme.websocket import subscribe_meter
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
+from fake_dme import FakeDme
 from test_params import USER_ROWS
 
 
 async def wait_for_state(hass: HomeAssistant, entity_id: str, expected: str) -> None:
     async with asyncio.timeout(3):
         while (state := hass.states.get(entity_id)) is None or state.state != expected:
+            await asyncio.sleep(0.02)
+
+
+async def wait_for_command(dme: FakeDme, command: str, count: int = 1) -> None:
+    async with asyncio.timeout(3):
+        while dme.received.count(command) < count:
             await asyncio.sleep(0.02)
 
 
@@ -100,13 +109,50 @@ async def test_media_player_volume(hass: HomeAssistant, mock_serial) -> None:
     await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_eq_card_is_served(hass: HomeAssistant, mock_serial, auto_enable_custom_integrations) -> None:
+async def test_cards_are_served(hass: HomeAssistant, mock_serial, auto_enable_custom_integrations) -> None:
     entry = await setup_entry(hass)
-    [[served]] = hass.http.async_register_static_paths.await_args.args
-    assert Path(served.path).is_file()
-    _, url = auto_enable_custom_integrations.call_args.args
-    assert url.startswith(f"{served.url_path}?v=")
+    [served] = hass.http.async_register_static_paths.await_args.args
+    loaded = [call.args[1] for call in auto_enable_custom_integrations.call_args_list]
+    assert len(served) == len(loaded) == 2
+    for path, url in zip(served, loaded):
+        assert Path(path.path).is_file()
+        assert url.startswith(f"{path.url_path}?v=")
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_meter_stream(hass: HomeAssistant, mock_serial) -> None:
+    """An open meter card gets fast levels; the sensor keeps its normal rate."""
+    dme = mock_serial
+    dme.meters[6] = [-2000, -3000]
+    row = {"index": 6, "function": "level_meter", "parameter": "Component:Sub Pre"}
+    entry = await setup_entry(hass, [row])
+    entity_id = "sensor.yamaha_dme_sub_pre"
+    await wait_for_state(hass, entity_id, "-20")
+    assert dme.received.count("SMC 0 500") == 1
+
+    connection = Mock(subscriptions={})
+    subscribe_meter(hass, connection, {"id": 1, "entity_id": entity_id, "interval": 100})
+    connection.send_result.assert_called_once_with(1)
+    await wait_for_command(dme, "SMC 0 100")
+
+    connection.send_message.reset_mock()
+    for level in (-1000, -900, -800):
+        dme.send(f"MTR 0 6 CUR {level} -3000 HOLD -700 -3000")
+    async with asyncio.timeout(3):
+        while connection.send_message.call_count < 3:
+            await asyncio.sleep(0.02)
+    event = connection.send_message.call_args.args[0]["event"]
+    assert event == {"current": (-800, -3000), "hold": (-700, -3000)}
+    assert hass.states.get(entity_id).state != "-8"  # only the first of the burst, if any
+
+    connection.subscriptions[1]()
+    await wait_for_command(dme, "SMC 0 500", count=2)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    # Unknown entities and unloaded devices are refused.
+    subscribe_meter(hass, connection, {"id": 2, "entity_id": entity_id, "interval": 100})
+    connection.send_error.assert_called_once()
+    assert 2 not in connection.subscriptions
 
 
 async def test_unavailable_when_dme_silent(hass: HomeAssistant, mock_serial) -> None:
