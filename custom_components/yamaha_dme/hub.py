@@ -188,17 +188,21 @@ class DmeHub:
         meter_count = sum(s.is_meter for s in self.specs)
         while self._meter_cycle < METER_CYCLE_MS:
             self._meter_readings = 0
+            cycle = self._meter_cycle
             start = self.hass.loop.time()
             await asyncio.sleep(1)
             await self._send(protocol.get_current_scene())
             if not self.available or self.client.response_time <= MAX_RESPONSE_TIME:
                 continue
+            if cycle != self._meter_cycle:
+                continue  # a card was opened or closed meanwhile, so measure again
             # With a full queue, readings arrive as fast as the DME can send them.
             # Stay 20% below that. Stopping the meters first empties the queue.
             elapsed_ms = (self.hass.loop.time() - start) * 1000
             sustainable = 1.25 * meter_count * elapsed_ms / max(1, self._meter_readings)
-            self._meter_cycle_limit = round(max(sustainable, self._meter_cycle * 1.25))
+            self._meter_cycle_limit = round(max(sustainable, cycle * 1.25))
             await self._stop_meters()
+            self._meter_cycle = 0  # makes sure that the meters are started again
             self._update_meter_cycle()
             _LOGGER.debug("Meters were late, now every %d ms", self._meter_cycle)
 
