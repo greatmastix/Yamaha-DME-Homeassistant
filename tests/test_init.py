@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -96,6 +97,15 @@ async def test_media_player_volume(hass: HomeAssistant, mock_serial) -> None:
     assert dme.params[1] == -1500
     await hass.services.async_call("media_player", "volume_up", {"entity_id": entity_id}, blocking=True)
     assert dme.params[1] == -1000
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_eq_card_is_served(hass: HomeAssistant, mock_serial, auto_enable_custom_integrations) -> None:
+    entry = await setup_entry(hass)
+    [[served]] = hass.http.async_register_static_paths.await_args.args
+    assert Path(served.path).is_file()
+    _, url = auto_enable_custom_integrations.call_args.args
+    assert url.startswith(f"{served.url_path}?v=")
     await hass.config_entries.async_unload(entry.entry_id)
 
 

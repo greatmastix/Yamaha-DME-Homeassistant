@@ -66,6 +66,33 @@ are built in (`_PARAMETER_NAMES` in `project.py`); others are imported as e.g.
 *Element 4 Parameter 7* and work the same. Give them a name in the table.
 Password-protected projects can't be imported.
 
+## EQ card
+
+The integration includes a dashboard card for the DME's parametric EQs. After a restart, add it with
+*Edit dashboard → Add card → Yamaha DME EQ*; nothing else has to be installed. It finds the EQ
+and low-pass parameters from your table and can be changed in the card editor.
+
+* Drag a point sideways for frequency and up or down for gain. Values are sent while you drag.
+* The slider (or the mouse wheel over a point) sets Q. Arrow keys work too.
+* Add *Frequency, Gain* and *Q* of each band to the Remote Control Setup List. Gain and Q are optional.
+
+```yaml
+type: custom:yamaha-dme-eq-card
+name: Sub EQ
+bands:
+  - frequency: number.yamaha_dme_speaker_processor_sub_frequency
+    gain: number.yamaha_dme_speaker_processor_sub_gain
+    q: number.yamaha_dme_speaker_processor_sub_q
+low_pass: number.yamaha_dme_speaker_processor_sub_lpf_frequency
+low_pass_slope: 24   # only for drawing
+min_frequency: 20    # visible range
+max_frequency: 500
+```
+
+The curve is calculated, not measured. The gain axis follows the gain entity's Min and Max, so lower
+its Max in the table (e.g. to `600` for +6 dB) to limit how much you can boost. The DME sends Q as a position from 0 to 112;
+the card shows it as Q 0.1…63. Set `q_range: [Q at Min, Q at Max]` if your parameter differs.
+
 ## Behaviour and limits
 
 * Only parameters on the Remote Control Setup List (max. 256) can be controlled. The DME can't
