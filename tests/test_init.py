@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -153,6 +153,33 @@ async def test_meter_stream(hass: HomeAssistant, mock_serial) -> None:
     subscribe_meter(hass, connection, {"id": 2, "entity_id": entity_id, "interval": 100})
     connection.send_error.assert_called_once()
     assert 2 not in connection.subscriptions
+
+
+async def test_meters_keep_running_when_card_closes(hass: HomeAssistant, mock_serial) -> None:
+    """Closing a card while the DME answers late must not leave the meters stopped."""
+    dme = mock_serial
+    entry = await setup_entry(hass, [{"index": 4, "function": "level_meter", "parameter": "Component:Main"}])
+    await wait_for_command(dme, "GCMT 0 4 0")
+    hub = entry.runtime_data
+    unsubscribe = hub.subscribe_meter(4, 100, Mock())
+
+    def close_card(args: list[str]) -> list[str]:
+        if hub._meter_cycle == 100:
+            unsubscribe()
+        return ["GCS OK", "CSN 0 0"]
+
+    dme._cmd_gcs = close_card
+    with patch("custom_components.yamaha_dme.hub.MAX_RESPONSE_TIME", -1):  # every answer is late
+        await wait_for_command(dme, "SMC 0 100")
+        await wait_for_command(dme, "SMC 0 500", count=3)
+        await asyncio.sleep(0.5)
+        meter_commands = [c for c in dme.received if c.startswith(("GCMT", "QCMT"))]
+        assert meter_commands[-1] == "GCMT 0 4 0"
+
+        # Opening the card again is fast again.
+        hub.subscribe_meter(4, 100, Mock())
+        await wait_for_command(dme, "SMC 0 100", count=2)
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_unavailable_when_dme_silent(hass: HomeAssistant, mock_serial) -> None:
