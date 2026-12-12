@@ -25,3 +25,4 @@ if _PKG not in sys.modules:
 protocol = importlib.import_module(f"{_PKG}.protocol")
 client = importlib.import_module(f"{_PKG}.client")
 params = importlib.import_module(f"{_PKG}.params")
+project = importlib.import_module(f"{_PKG}.project")

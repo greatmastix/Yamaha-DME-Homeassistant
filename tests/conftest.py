@@ -11,8 +11,8 @@ from fake_dme import FakeDme
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(hass, enable_custom_integrations):
-    """Allow loading custom_components/yamaha_dme; treat 'usb' as already set up."""
-    hass.config.components.add("usb")
+    """Allow loading custom_components/yamaha_dme; treat its dependencies as already set up."""
+    hass.config.components.update({"file_upload", "usb"})
 
 
 @pytest.fixture

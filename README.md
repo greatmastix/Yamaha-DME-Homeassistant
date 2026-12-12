@@ -24,7 +24,10 @@ HACS → *Custom repositories* → add `https://github.com/greatmastix/Yamaha-DM
 ## Configuration
 
 1. Pick the serial port. The integration checks that the DME answers.
-2. Fill in the **Remote Control Setup List**: press **+** for each row in DME Designer and
+2. Upload your **DME Designer project** (`.daf`) to import its *Remote Control Setup List*. Save
+   the project in DME Designer first, and send it to the DME so both use the same list.
+   If the project contains several DMEs, choose the connected one.
+3. Review the table. Without a project file, press **+** for each row in DME Designer and
    copy *Index, Function, Parameter, Min, Max* and *Type* as shown there.
 
 | Index | Function | Parameter | Min | Max | Type | Becomes |
@@ -53,7 +56,14 @@ e.g. Step 3 gives …, −6, −3, 0, +3 dB.
 Set **Entity type** to *Media player* to expose a level as a volume control for media
 cards and voice assistants: volume 0–100 % maps linearly onto Min…Max (Curve Table faders
 follow the fader position instead), and volume up/down moves by Step.
-You can edit the table later under the integration's **Configure** button.
+You can edit the table or import the project again later under the integration's **Configure**
+button. Importing again replaces the list, but parameters you already had keep your own range,
+name, step and entity type.
+
+The project file only contains numbers for elements and parameters. The names of common ones
+are built in (`_PARAMETER_NAMES` in `project.py`); others are imported as e.g.
+*Element 4 Parameter 7* and work the same. Give them a name in the table.
+Password-protected projects can't be imported.
 
 ## Behaviour and limits
 

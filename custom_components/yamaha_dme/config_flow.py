@@ -1,4 +1,4 @@
-"""Config flow: serial port, then the Remote Control Setup List as a table."""
+"""Config flow: serial port, optional project import, then the Remote Control Setup List."""
 
 from __future__ import annotations
 
@@ -7,10 +7,13 @@ from typing import Any, override
 
 import probatio
 
+from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_NAME
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    FileSelector,
+    FileSelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -49,8 +52,11 @@ from .params import (
     RowError,
     resolve_rows,
 )
+from .project import ProjectError, Row, merge_rows, read_project
 
 CONNECT_TIMEOUT = 3
+CONF_PROJECT_FILE = "project_file"
+CONF_DEVICE = "device"
 
 
 def _select(options: list[tuple[str, str]]) -> SelectSelector:
@@ -147,7 +153,72 @@ async def _dme_answers(port: str) -> bool:
         await client.stop()
 
 
-class DmeConfigFlow(ConfigFlow, domain=DOMAIN):
+def _read_upload(hass: HomeAssistant, file_id: str) -> list[tuple[str, list[Row]]]:
+    with process_uploaded_file(hass, file_id) as path:
+        return read_project(path.read_bytes())
+
+
+class SetupListSteps:
+    """Steps shared by both flows: import (optional) -> device (if several) -> table."""
+
+    _rows: list[Row] = []
+    _devices: list[tuple[str, list[Row]]] = []
+
+    def _save(self, rows: list[Row]) -> ConfigFlowResult:
+        """Store the finished table."""
+        raise NotImplementedError
+
+    async def async_step_import(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Optionally fill the table from a DME Designer project."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not (file_id := user_input.get(CONF_PROJECT_FILE)):
+                return await self.async_step_parameters()
+            try:
+                self._devices = await self.hass.async_add_executor_job(_read_upload, self.hass, file_id)
+            except ProjectError as err:
+                errors["base"] = err.key
+            else:
+                if len(self._devices) > 1:
+                    return await self.async_step_device()
+                return await self._use_device(0)
+        selector = FileSelector(FileSelectorConfig(accept=".daf"))
+        return self.async_show_form(
+            step_id="import",
+            data_schema=probatio.Schema({probatio.Optional(CONF_PROJECT_FILE): selector}),
+            errors=errors,
+        )
+
+    async def async_step_device(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Pick one DME of a project with several."""
+        if user_input is not None:
+            return await self._use_device(int(user_input[CONF_DEVICE]))
+        selector = _select([(str(i), label) for i, (label, _) in enumerate(self._devices)])
+        return self.async_show_form(
+            step_id="device", data_schema=probatio.Schema({probatio.Required(CONF_DEVICE): selector})
+        )
+
+    async def _use_device(self, position: int) -> ConfigFlowResult:
+        self._rows = merge_rows(self._devices[position][1], self._rows)
+        return await self.async_step_parameters()
+
+    async def async_step_parameters(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Enter or review the Remote Control Setup List."""
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
+        if user_input is not None:
+            self._rows, errors, placeholders = _validate(user_input)
+            if not errors:
+                return self._save(self._rows)
+        return self.async_show_form(
+            step_id="parameters",
+            data_schema=_parameters_schema(self._rows),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+
+class DmeConfigFlow(SetupListSteps, ConfigFlow, domain=DOMAIN):
     """Set up a Yamaha DME."""
 
     VERSION = 1
@@ -172,7 +243,7 @@ class DmeConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
             if await _dme_answers(user_input[CONF_PORT]):
                 self._data = user_input
-                return await self.async_step_parameters()
+                return await self.async_step_import()
             errors["base"] = "no_response"
 
         schema = probatio.Schema(
@@ -187,43 +258,24 @@ class DmeConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_parameters(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Enter the Remote Control Setup List."""
-        rows: list[dict[str, Any]] = []
-        errors: dict[str, str] = {}
-        placeholders: dict[str, str] = {}
-        if user_input is not None:
-            rows, errors, placeholders = _validate(user_input)
-            if not errors:
-                return self.async_create_entry(
-                    title=self._data[CONF_NAME],
-                    data={CONF_PORT: self._data[CONF_PORT]},
-                    options={CONF_PARAMETERS: rows},
-                )
-        return self.async_show_form(
-            step_id="parameters",
-            data_schema=_parameters_schema(rows),
-            errors=errors,
-            description_placeholders=placeholders,
+    @override
+    def _save(self, rows: list[Row]) -> ConfigFlowResult:
+        return self.async_create_entry(
+            title=self._data[CONF_NAME],
+            data={CONF_PORT: self._data[CONF_PORT]},
+            options={CONF_PARAMETERS: rows},
         )
 
 
-class DmeOptionsFlow(OptionsFlowWithReload):
-    """Edit the Remote Control Setup List; the entry reloads on save."""
+class DmeOptionsFlow(SetupListSteps, OptionsFlowWithReload):
+    """Edit or re-import the Remote Control Setup List; the entry reloads on save."""
 
     @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Show the table."""
-        rows = list(self.config_entry.options.get(CONF_PARAMETERS, []))
-        errors: dict[str, str] = {}
-        placeholders: dict[str, str] = {}
-        if user_input is not None:
-            rows, errors, placeholders = _validate(user_input)
-            if not errors:
-                return self.async_create_entry(data={CONF_PARAMETERS: rows})
-        return self.async_show_form(
-            step_id="init",
-            data_schema=_parameters_schema(rows),
-            errors=errors,
-            description_placeholders=placeholders,
-        )
+        """Start with the current table."""
+        self._rows = list(self.config_entry.options.get(CONF_PARAMETERS, []))
+        return await self.async_step_import()
+
+    @override
+    def _save(self, rows: list[Row]) -> ConfigFlowResult:
+        return self.async_create_entry(data={CONF_PARAMETERS: rows})
