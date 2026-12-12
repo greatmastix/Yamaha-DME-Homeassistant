@@ -105,7 +105,7 @@ class YamahaDmeEqCard extends HTMLElement {
     }
     if (!bands.length && !config.low_pass) throw new Error("Add at least one EQ band or a low-pass frequency");
     if (config.min_frequency >= config.max_frequency) throw new Error("The graph must end above its start frequency");
-    this._config = { name: "Equalizer", icon: "mdi:equalizer", low_pass_slope: 24, min_frequency: 20, max_frequency: 20000, q_range: [63, 0.1], ...config, bands };
+    this._config = { name: "Equalizer", icon: "mdi:equalizer", low_pass_slope: 24, min_frequency: 20, max_frequency: 20000, q_range: [0.1, 63], ...config, bands };
     this._points = bands.map((band, i) => ({ ...band, label: String(i + 1) }));
     if (config.low_pass) this._points.push({ frequency: config.low_pass, label: "LP", lowPass: true });
     this._entities = this._points.flatMap((p) => [p.frequency, p.gain, p.q]).filter(Boolean);
@@ -244,8 +244,8 @@ class YamahaDmeEqCard extends HTMLElement {
             </g>`).join("")}
         </svg>
         <div class="width" hidden>
-          <div class="labels"><span>Width</span><span class="q"></span></div>
-          <input type="range" step="1" aria-label="Width (Q)">
+          <div class="labels"><span>Q (higher is narrower)</span><span class="q"></span></div>
+          <input type="range" step="1" aria-label="Q">
         </div>
       </ha-card>`;
     const find = (selector) => this.shadowRoot.querySelector(selector);
@@ -287,7 +287,7 @@ class YamahaDmeEqCard extends HTMLElement {
       if (!point.q || this._value(point.q) === undefined) return;
       event.preventDefault();
       this._select(index);
-      this._set(point.q, this._value(point.q) + Math.sign(event.deltaY));
+      this._set(point.q, this._value(point.q) - Math.sign(event.deltaY));
     }, { passive: false });
     element.addEventListener("keydown", (event) => {
       const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key] ?? [];
@@ -349,7 +349,7 @@ class YamahaDmeEqCard extends HTMLElement {
     const q = this._q(point);
     find(".width").hidden = !this._points.some((p) => p.q);
     find(".width").classList.toggle("disabled", q === undefined);
-    find(".q").textContent = q === undefined ? "" : `Q ${this._format(q, q < 10 ? 2 : 1)}`;
+    find(".q").textContent = q === undefined ? "" : this._format(q, q < 10 ? 2 : 1);
     this._slider.disabled = q === undefined;
     if (q !== undefined) {
       const [min, max] = this._limits(point.q);
