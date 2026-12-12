@@ -6,8 +6,10 @@
  * requested while the card is visible.
  */
 
-const ATTACK_MS = 30; // time constant of a rising bar
-const FALL_DB_PER_S = 20;
+// How long a bar glides, as a share of the time between two readings.
+const RISE = 0.35;
+const FALL = 0.9;
+const MIN_FALL_MS = 250;
 const PEAK_HOLD_MS = 1500;
 const PEAK_FALL_DB_PER_S = 10;
 
@@ -18,10 +20,13 @@ const isMeter = (s) =>
 /** One channel: turns occasional readings into smooth movement. All levels in dB. */
 export class Ballistics {
   constructor(min) {
-    Object.assign(this, { min, target: min, level: min, hold: min, peak: min, peakTime: 0 });
+    Object.assign(this, { min, target: min, level: min, speed: 0, hold: min, peak: min, peakTime: 0, interval: 200 });
   }
 
   read(current, hold, now) {
+    const interval = now - this.readTime;
+    if (interval < 1000) this.interval += (interval - this.interval) * 0.2;
+    this.readTime = now;
     this.target = Math.max(this.min, current);
     const highest = Math.max(this.min, current, hold);
     // Only a new hold value counts, as the DME may keep reporting the same one.
@@ -35,11 +40,18 @@ export class Ballistics {
   /** Move on by `ms`; returns false once nothing moves anymore. */
   step(ms, now) {
     const before = this.level;
-    if (this.target > this.level) {
-      this.level += (this.target - this.level) * (1 - Math.exp(-ms / ATTACK_MS));
-      if (this.target - this.level < 0.05) this.level = this.target;
-    } else {
-      this.level = Math.max(this.target, this.level - (FALL_DB_PER_S * ms) / 1000);
+    // A critically damped spring: speeds up and slows down gently, with hardly any overshoot.
+    const rising = this.target > this.level;
+    const glide = rising ? this.interval * RISE : Math.max(MIN_FALL_MS, this.interval * FALL);
+    const omega = 2 / glide;
+    const decay = Math.exp(-omega * ms);
+    const distance = this.level - this.target;
+    const push = (this.speed + omega * distance) * ms;
+    this.speed = (this.speed - omega * push) * decay;
+    this.level = Math.max(this.min, this.target + (distance + push) * decay);
+    if (Math.abs(this.target - this.level) < 0.05 && Math.abs(this.speed) < 0.001) {
+      this.level = this.target;
+      this.speed = 0;
     }
     if (now - this.peakTime > PEAK_HOLD_MS) this.peak -= (PEAK_FALL_DB_PER_S * ms) / 1000;
     this.peak = Math.max(this.peak, this.level);

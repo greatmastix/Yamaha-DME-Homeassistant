@@ -128,7 +128,7 @@ async def test_meter_stream(hass: HomeAssistant, mock_serial) -> None:
     entry = await setup_entry(hass, [row])
     entity_id = "sensor.yamaha_dme_sub_pre"
     await wait_for_state(hass, entity_id, "-20")
-    assert dme.received.count("SMC 0 500") == 1
+    assert dme.received.count("SMC 0 500") == 2  # before and after reading all values
 
     connection = Mock(subscriptions={})
     subscribe_meter(hass, connection, {"id": 1, "entity_id": entity_id, "interval": 100})
@@ -146,7 +146,7 @@ async def test_meter_stream(hass: HomeAssistant, mock_serial) -> None:
     assert hass.states.get(entity_id).state != "-8"  # only the first of the burst, if any
 
     connection.subscriptions[1]()
-    await wait_for_command(dme, "SMC 0 500", count=2)
+    await wait_for_command(dme, "SMC 0 500", count=3)
     assert await hass.config_entries.async_unload(entry.entry_id)
 
     # Unknown entities and unloaded devices are refused.
