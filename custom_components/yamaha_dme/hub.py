@@ -60,9 +60,7 @@ class DmeHub:
             if task:
                 task.cancel()
         if self.client.available:
-            for spec in self.specs:
-                if spec.is_meter:
-                    await self._send(protocol.stop_cyclic_meter(spec.index))
+            await self._stop_meters()
         await self.client.stop()
 
     @callback
@@ -150,10 +148,20 @@ class DmeHub:
 
     async def _sync(self) -> None:
         """Read every parameter and (re)start the level meters."""
+        # Meters may still run at a fast rate from before a restart and delay all replies.
+        await self._stop_meters()
         for spec in self.specs:
             if not spec.is_meter:
                 await self._send(protocol.get_parameter(spec.index, curve=spec.curve))
         await self._start_meters()
+
+    async def _stop_meters(self) -> None:
+        meters = [s for s in self.specs if s.is_meter]
+        if meters:
+            # Slowing all of them first keeps the DME's send queue from refilling.
+            await self._send(protocol.set_meter_cycle(METER_CYCLE_MS))
+        for spec in meters:
+            await self._send(protocol.stop_cyclic_meter(spec.index))
 
     async def _start_meters(self) -> None:
         meters = [s for s in self.specs if s.is_meter]
@@ -177,7 +185,7 @@ class DmeHub:
 
     async def _watch_meters(self) -> None:
         """Slow down fast meters if the DME answers late, as levels are then late too."""
-        meters = [s for s in self.specs if s.is_meter]
+        meter_count = sum(s.is_meter for s in self.specs)
         while self._meter_cycle < METER_CYCLE_MS:
             self._meter_readings = 0
             start = self.hass.loop.time()
@@ -188,10 +196,9 @@ class DmeHub:
             # With a full queue, readings arrive as fast as the DME can send them.
             # Stay 20% below that. Stopping the meters first empties the queue.
             elapsed_ms = (self.hass.loop.time() - start) * 1000
-            sustainable = 1.25 * len(meters) * elapsed_ms / max(1, self._meter_readings)
+            sustainable = 1.25 * meter_count * elapsed_ms / max(1, self._meter_readings)
             self._meter_cycle_limit = round(max(sustainable, self._meter_cycle * 1.25))
-            for spec in meters:
-                await self._send(protocol.stop_cyclic_meter(spec.index))
+            await self._stop_meters()
             self._update_meter_cycle()
             _LOGGER.debug("Meters were late, now every %d ms", self._meter_cycle)
 
