@@ -69,8 +69,9 @@ Password-protected projects can't be imported.
 ## EQ card
 
 The integration includes a dashboard card for the DME's parametric EQs. After a restart, add it with
-*Edit dashboard → Add card → Yamaha DME EQ*; nothing else has to be installed. It finds the EQ
-and low-pass parameters from your table and can be changed in the card editor.
+*Edit dashboard → Add card → Yamaha DME EQ*; nothing else has to be installed. Choose any parameter
+of an equalizer and the card finds all bands and the low-pass of that component. Bands you add to
+the Remote Control Setup List later appear by themselves. Use one card per equalizer.
 
 * Drag a point sideways for frequency and up or down for gain. Values are sent while you drag.
 * The slider (or the mouse wheel over a point) sets Q. Arrow keys work too.
@@ -78,18 +79,24 @@ and low-pass parameters from your table and can be changed in the card editor.
 
 ```yaml
 type: custom:yamaha-dme-eq-card
-name: Sub EQ
-bands:
-  - frequency: number.yamaha_dme_speaker_processor_sub_frequency
-    gain: number.yamaha_dme_speaker_processor_sub_gain
-    q: number.yamaha_dme_speaker_processor_sub_q
-low_pass: number.yamaha_dme_speaker_processor_sub_lpf_frequency
+entity: number.yamaha_dme_speaker_processor_sub_frequency
+name: Sub EQ         # default: the component's name
 low_pass_slope: 24   # only for drawing
 min_frequency: 20    # visible range
 max_frequency: 500
 ```
 
-The curve is calculated, not measured. The gain axis follows the gain entity's Min and Max, so lower
+To choose the entities yourself, list them instead of `entity`:
+
+```yaml
+bands:
+  - frequency: number.yamaha_dme_speaker_processor_sub_frequency
+    gain: number.yamaha_dme_speaker_processor_sub_gain
+    q: number.yamaha_dme_speaker_processor_sub_q
+low_pass: number.yamaha_dme_speaker_processor_sub_lpf_frequency
+```
+
+The curve is calculated, not measured. All bands are drawn as bell filters. The gain axis follows the gain entity's Min and Max, so lower
 its Max in the table (e.g. to `600` for +6 dB) to limit how much you can boost. The DME sends Q as a position from 0 to 112;
 the card shows it as Q 0.1…63. Set `q_range: [Q at Min, Q at Max]` if your parameter differs.
 
