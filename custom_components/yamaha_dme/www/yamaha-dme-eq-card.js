@@ -132,7 +132,7 @@ class YamahaDmeEqCard extends HTMLElement {
     }
     if (!config.entity && !bands.length && !config.low_pass) throw new Error("Choose a parameter of the equalizer");
     if (config.min_frequency >= config.max_frequency) throw new Error("The graph must end above its start frequency");
-    this._config = { icon: "mdi:equalizer", low_pass_slope: 24, min_frequency: 20, max_frequency: 20000, q_range: [0.1, 63], ...config };
+    this._config = { icon: "mdi:equalizer", low_pass_slope: 24, min_frequency: 20, max_frequency: 20000, q_range: [63, 0.1], ...config };
     this._eq = undefined;
     this._findPoints();
   }
@@ -303,7 +303,10 @@ class YamahaDmeEqCard extends HTMLElement {
     const find = (selector) => this.shadowRoot.querySelector(selector);
     this._graph = find(".graph");
     this._slider = find("input");
-    this._slider.addEventListener("input", () => this._set(this._points[this._selected].q, Number(this._slider.value)));
+    this._slider.addEventListener("input", () => {
+      const { q } = this._points[this._selected];
+      this._set(q, this._mirrorQ(q, Number(this._slider.value)));
+    });
     for (const element of this.shadowRoot.querySelectorAll(".point")) this._listen(element);
     if (this.isConnected) {
       this._resize.disconnect();
@@ -339,7 +342,7 @@ class YamahaDmeEqCard extends HTMLElement {
       if (!point.q || this._value(point.q) === undefined) return;
       event.preventDefault();
       this._select(index);
-      this._set(point.q, this._value(point.q) - Math.sign(event.deltaY));
+      this._set(point.q, this._mirrorQ(point.q, this._mirrorQ(point.q, this._value(point.q)) - Math.sign(event.deltaY)));
     }, { passive: false });
     element.addEventListener("keydown", (event) => {
       const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key] ?? [];
@@ -352,6 +355,13 @@ class YamahaDmeEqCard extends HTMLElement {
       const gain = this._value(point.gain);
       if (dy && gain !== undefined) this._set(point.gain, Math.round((gain + dy * 0.5) * 10) / 10);
     });
+  }
+
+  /** Convert between a Q entity's position and the slider, where right is always a higher Q. */
+  _mirrorQ(entity, position) {
+    const [min, max] = this._limits(entity);
+    const [first, last] = this._config.q_range;
+    return first > last ? min + max - position : position;
   }
 
   _select(index) {
@@ -405,8 +415,9 @@ class YamahaDmeEqCard extends HTMLElement {
     this._slider.disabled = q === undefined;
     if (q !== undefined) {
       const [min, max] = this._limits(point.q);
-      Object.assign(this._slider, { min, max, value: this._value(point.q) });
-      this._slider.style.setProperty("--position", (this._value(point.q) - min) / (max - min));
+      const value = this._mirrorQ(point.q, this._value(point.q));
+      Object.assign(this._slider, { min, max, value });
+      this._slider.style.setProperty("--position", (value - min) / (max - min));
     }
   }
 
@@ -481,7 +492,24 @@ const STYLE = `
   input::-moz-range-thumb { width: 16px; height: 42px; border: none; border-radius: 0; background: linear-gradient(#fff, #fff) center / 4px 50% no-repeat; }
 `;
 
+/** After a reconnect (e.g. a restart), offer to refresh the page if this card was updated. */
+async function checkForUpdate(connection) {
+  const { version } = await connection.sendMessagePromise({ type: "manifest/get", integration: "yamaha_dme" });
+  if (version === new URL(import.meta.url).searchParams.get("v")) return;
+  const detail = {
+    id: "frontend-update-available", // shared with Home Assistant's own message, so only one is shown
+    message: `Yamaha DME was updated to ${version}. Refresh the page to use the new version.`,
+    action: { text: "Refresh", primary: true, action: () => location.reload() },
+    duration: -1,
+    dismissable: true,
+  };
+  document.querySelector("home-assistant")?.dispatchEvent(new CustomEvent("hass-notification", { detail }));
+}
+
 if (!customElements.get("yamaha-dme-eq-card")) {
+  window.hassConnection?.then(({ conn }) =>
+    conn.addEventListener("ready", () => checkForUpdate(conn).catch(() => {})),
+  ).catch(() => {});
   customElements.define("yamaha-dme-eq-card", YamahaDmeEqCard);
   (window.customCards ??= []).push({
     type: "yamaha-dme-eq-card",

@@ -96,9 +96,11 @@ bands:
 low_pass: number.yamaha_dme_speaker_processor_sub_lpf_frequency
 ```
 
+After an update and restart, pages that are still open offer to refresh themselves to load the new card.
+
 The curve is calculated, not measured. All bands are drawn as bell filters. The gain axis follows the gain entity's Min and Max, so lower
 its Max in the table (e.g. to `600` for +6 dB) to limit how much you can boost. The DME sends Q as a position from 0 to 112;
-the card shows it as Q 0.1…63. Set `q_range: [Q at Min, Q at Max]` if your parameter differs.
+the card shows it as Q 63…0.1. Set `q_range: [Q at Min, Q at Max]` if your parameter differs.
 
 ## Behaviour and limits
 
