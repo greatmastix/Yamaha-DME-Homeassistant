@@ -3,7 +3,7 @@
   "name": "Yamaha DME",
   "codeowners": ["@greatmastix"],
   "config_flow": true,
-  "dependencies": ["usb"],
+  "dependencies": ["file_upload", "usb"],
   "documentation": "https://github.com/greatmastix/Yamaha-DME-Homeassistant",
   "integration_type": "device",
   "iot_class": "local_push",
