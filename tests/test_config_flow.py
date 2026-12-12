@@ -86,7 +86,7 @@ async def test_import_project(hass: HomeAssistant, upload) -> None:
 
     # The table is prefilled; submitting it unchanged saves it.
     rows = result["data_schema"]({})[CONF_PARAMETERS]
-    assert len(rows) == 8
+    assert len(rows) == 9
     result = await flow.async_configure(result["flow_id"], {CONF_PARAMETERS: rows})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_PARAMETERS][1] == sub

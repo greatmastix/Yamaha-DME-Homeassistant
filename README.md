@@ -49,8 +49,9 @@ The entity name, unit, scale and type are guessed from the parameter path:
 | other Level Meter | sensor (loudest channel, dB) |
 
 Use the optional columns to override a guess. **Scale** is the protocol value per displayed
-unit. Rows of type *dB* are sent as dB × 100 (`-1800` = −18 dB) and default to 100; all
-other rows use the units DME Designer shows (e.g. a threshold of −90…0) and default to 1.
+unit. Rows of type *dB*, and other dB rows with a range beyond ±200 (e.g. an EQ gain of
+−1800…1800), are sent as dB × 100 and default to 100. All other rows default to 1 (e.g. a
+threshold of −90…0). To narrow a range, use the same units as DME Designer: `600` for +6 dB.
 **Step** sets the slider increment (default 0.1 dB); values are rounded to multiples of it,
 e.g. Step 3 gives …, −6, −3, 0, +3 dB.
 Set **Entity type** to *Media player* to expose a level as a volume control for media
