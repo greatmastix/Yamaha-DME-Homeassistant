@@ -33,28 +33,47 @@ export function positionToQ(position, min, max, range) {
   return range[0] * (range[1] / range[0]) ** ((position - min) / (max - min));
 }
 
+const dmeNumbers = (hass) =>
+  Object.values(hass.states).filter((s) => s.entity_id.startsWith("number.") && s.attributes.parameter);
+
+/** Find all bands and the low-pass of the EQ component an entity belongs to. */
+export function findEq(hass, entity) {
+  // "Component:Speaker Processor Sub:PEQ:1:1:Gain" -> "Component:Speaker Processor Sub:"
+  const component = hass.states[entity]?.attributes.parameter?.match(/^[^:]+:[^:]+:/)?.[0];
+  if (!component) return undefined;
+  const device = hass.entities?.[entity]?.device_id; // two DMEs can have components of the same name
+  const parameters = new Map(
+    dmeNumbers(hass)
+      .filter((s) => s.attributes.parameter.startsWith(component) && hass.entities?.[s.entity_id]?.device_id === device)
+      .map((s) => [s.attributes.parameter, s.entity_id]),
+  );
+  const names = [...parameters.keys()].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const bands = names
+    .filter((name) => name.endsWith(":Frequency"))
+    .map((name) => {
+      const band = name.slice(0, -"Frequency".length);
+      return { frequency: parameters.get(name), gain: parameters.get(`${band}Gain`), q: parameters.get(`${band}Q`) };
+    });
+  const lowPass = parameters.get(names.find((name) => name.endsWith(":LPFFrequency")));
+  return bands.length || lowPass ? { name: component.split(":")[1], bands, lowPass } : undefined;
+}
+
 class YamahaDmeEqCard extends HTMLElement {
   _pending = new Map(); // entity -> value shown until Home Assistant confirms it
   _sending = new Set();
   _selected = 0;
+  _related = []; // all numbers of the same DME
 
   static getStubConfig(hass) {
-    const dme = Object.values(hass.states).filter((s) => s.entity_id.startsWith("number.") && s.attributes.parameter);
-    const find = (parameter) => dme.find((s) => s.attributes.parameter === parameter)?.entity_id;
-    const bands = dme
-      .filter((s) => /:PEQ:.*:Frequency$/.test(s.attributes.parameter))
-      .map((s) => {
-        const prefix = s.attributes.parameter.replace(/Frequency$/, "");
-        const band = { frequency: s.entity_id, gain: find(`${prefix}Gain`), q: find(`${prefix}Q`) };
-        return Object.fromEntries(Object.entries(band).filter(([, entity]) => entity));
-      });
-    const lowPass = dme.find((s) => s.attributes.parameter.endsWith(":LPFFrequency"))?.entity_id;
-    return { bands, ...(lowPass && { low_pass: lowPass }) };
+    const isEq = (s) => findEq(hass, s.entity_id)?.bands.some((band) => band.gain || band.q);
+    return { entity: dmeNumbers(hass).find(isEq)?.entity_id ?? "" };
   }
 
   static getConfigForm() {
     const number = { entity: { filter: { domain: "number" } } };
     const labels = {
+      entity: "Equalizer (choose any of its parameters)",
+      manual: "Choose bands by hand",
       name: "Name",
       icon: "Icon",
       color: "Color",
@@ -66,24 +85,10 @@ class YamahaDmeEqCard extends HTMLElement {
     };
     return {
       schema: [
+        { name: "entity", selector: { entity: { filter: { domain: "number", integration: "yamaha_dme" } } } },
         { name: "name", selector: { text: {} } },
         { name: "icon", selector: { icon: {} } },
         { name: "color", selector: { ui_color: {} } },
-        {
-          name: "bands",
-          selector: {
-            object: {
-              multiple: true,
-              label_field: "frequency",
-              fields: {
-                frequency: { label: "Frequency", required: true, selector: number },
-                gain: { label: "Gain", selector: number },
-                q: { label: "Q", selector: number },
-              },
-            },
-          },
-        },
-        { name: "low_pass", selector: number },
         { name: "low_pass_slope", selector: { number: { min: 6, max: 48, step: 6, mode: "box" } } },
         {
           type: "grid",
@@ -91,6 +96,28 @@ class YamahaDmeEqCard extends HTMLElement {
           schema: [
             { name: "min_frequency", selector: { number: { min: 10, max: 20000, mode: "box" } } },
             { name: "max_frequency", selector: { number: { min: 10, max: 20000, mode: "box" } } },
+          ],
+        },
+        {
+          type: "expandable",
+          name: "manual",
+          flatten: true,
+          schema: [
+            {
+              name: "bands",
+              selector: {
+                object: {
+                  multiple: true,
+                  label_field: "frequency",
+                  fields: {
+                    frequency: { label: "Frequency", required: true, selector: number },
+                    gain: { label: "Gain", selector: number },
+                    q: { label: "Q", selector: number },
+                  },
+                },
+              },
+            },
+            { name: "low_pass", selector: number },
           ],
         },
       ],
@@ -103,21 +130,46 @@ class YamahaDmeEqCard extends HTMLElement {
     if (!Array.isArray(bands) || bands.some((band) => !band?.frequency)) {
       throw new Error("Each EQ band needs a frequency entity");
     }
-    if (!bands.length && !config.low_pass) throw new Error("Add at least one EQ band or a low-pass frequency");
+    if (!config.entity && !bands.length && !config.low_pass) throw new Error("Choose a parameter of the equalizer");
     if (config.min_frequency >= config.max_frequency) throw new Error("The graph must end above its start frequency");
-    this._config = { name: "Equalizer", icon: "mdi:equalizer", low_pass_slope: 24, min_frequency: 20, max_frequency: 20000, q_range: [0.1, 63], ...config, bands };
-    this._points = bands.map((band, i) => ({ ...band, label: String(i + 1) }));
-    if (config.low_pass) this._points.push({ frequency: config.low_pass, label: "LP", lowPass: true });
-    this._entities = this._points.flatMap((p) => [p.frequency, p.gain, p.q]).filter(Boolean);
-    this._selected = 0;
-    this._build();
+    this._config = { icon: "mdi:equalizer", low_pass_slope: 24, min_frequency: 20, max_frequency: 20000, q_range: [0.1, 63], ...config };
+    this._eq = undefined;
+    this._findPoints();
   }
 
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
-    // Called for every state change in Home Assistant: only redraw for our own entities.
-    if (!old || this._entities.some((id) => old.states[id] !== hass.states[id])) this._update();
+    // Called for every state change in Home Assistant: only react to the DME's own entities.
+    const { entity } = this._config;
+    if (entity && old?.entities !== hass.entities) {
+      const device = hass.entities?.[entity]?.device_id;
+      this._related = Object.keys(hass.entities ?? {}).filter(
+        (id) => id.startsWith("number.") && hass.entities[id].device_id === device,
+      );
+    }
+    const changed = (ids) => !old || ids.some((id) => old.states[id] !== hass.states[id]);
+    if (entity && changed(this._related)) this._findPoints();
+    if (changed(this._entities)) this._update();
+  }
+
+  /** Work out the points from the config; with `entity`, from all parameters of that EQ. */
+  _findPoints() {
+    const { entity, bands, low_pass: lowPass, name } = this._config;
+    // Unavailable entities can't be looked up (they have no "parameter"): keep the last result.
+    const offline = this._eq && this._entities.some((id) => this._hass?.states[id]?.state === "unavailable");
+    const found = entity && !bands?.length && this._hass && !offline && findEq(this._hass, entity);
+    const eq = found || this._eq || { bands: bands ?? (entity ? [{ frequency: entity }] : []) };
+    if (this._eq && JSON.stringify(eq) === JSON.stringify(this._eq)) return;
+    this._eq = eq;
+    this._name = name ?? eq.name ?? "Equalizer";
+    this._points = eq.bands.map((band, i) => ({ ...band, label: String(i + 1) }));
+    const cutoff = lowPass ?? eq.lowPass;
+    if (cutoff) this._points.push({ frequency: cutoff, label: "LP", lowPass: true });
+    this._entities = [...new Set([entity, ...this._points.flatMap((p) => [p.frequency, p.gain, p.q])])].filter(Boolean);
+    this._selected = 0;
+    this._build();
+    this._update();
   }
 
   connectedCallback() {
@@ -191,7 +243,7 @@ class YamahaDmeEqCard extends HTMLElement {
     const { min_frequency: from, max_frequency: to } = this._config;
     const right = this._width - PAD.right;
     const bottom = HEIGHT - PAD.bottom;
-    const gains = this._config.bands.filter((b) => b.gain).map((b) => this._limits(b.gain, NO_GAIN_RANGE));
+    const gains = this._points.filter((p) => p.gain).map((b) => this._limits(b.gain, NO_GAIN_RANGE));
     const low = Math.min(...(gains.length ? gains.map((g) => g[0]) : [NO_GAIN_RANGE[0]]));
     const high = Math.max(...(gains.length ? gains.map((g) => g[1]) : [NO_GAIN_RANGE[1]]));
     return {
@@ -222,7 +274,7 @@ class YamahaDmeEqCard extends HTMLElement {
 
   _build() {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
-    const { name, icon, color } = this._config;
+    const { icon, color } = this._config;
     const accent = color
       ? /^[a-z-]+$/.test(color) ? `var(--${color}-color, ${color})` : escapeHtml(color)
       : "var(--state-media_player-active-color, var(--state-active-color, var(--primary-color)))";
@@ -231,7 +283,7 @@ class YamahaDmeEqCard extends HTMLElement {
       <ha-card style="--accent: ${accent}">
         <div class="header">
           <div class="icon"><ha-icon icon="${escapeHtml(icon)}"></ha-icon></div>
-          <div class="text"><div class="name">${escapeHtml(name)}</div><div class="state"></div></div>
+          <div class="text"><div class="name">${escapeHtml(this._name)}</div><div class="state"></div></div>
         </div>
         <svg class="graph" height="${HEIGHT}">
           <g class="grid"></g>
