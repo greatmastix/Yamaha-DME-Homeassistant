@@ -6,6 +6,7 @@ from pathlib import Path
 
 from serialx import Parity, StopBits, open_serial_connection
 
+from homeassistant.components import websocket_api
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
@@ -20,11 +21,12 @@ from .const import CONF_PARAMETERS, CONF_PORT, DOMAIN
 from .hub import DmeHub
 from .params import resolve_rows
 from .protocol import BAUDRATE
+from .websocket import subscribe_meter
 
 type DmeConfigEntry = ConfigEntry[DmeHub]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-CARD = "yamaha-dme-eq-card.js"
+CARDS = ("yamaha-dme-eq-card.js", "yamaha-dme-meter-card.js")
 
 
 def make_client(port: str) -> DmeClient:
@@ -42,13 +44,16 @@ def make_client(port: str) -> DmeClient:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Make the EQ card available to dashboards."""
-    url = f"/{DOMAIN}/{CARD}"
-    path = Path(__file__).parent / "www" / CARD
-    await hass.http.async_register_static_paths([StaticPathConfig(url, str(path), True)])
-    # The version makes browsers load the new card after an update.
+    """Make the cards available to dashboards."""
+    websocket_api.async_register_command(hass, subscribe_meter)
+    www = Path(__file__).parent / "www"
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(f"/{DOMAIN}/{card}", str(www / card), True) for card in CARDS]
+    )
+    # The version makes browsers load the new cards after an update.
     integration = await async_get_integration(hass, DOMAIN)
-    add_extra_js_url(hass, f"{url}?v={integration.version}")
+    for card in CARDS:
+        add_extra_js_url(hass, f"/{DOMAIN}/{card}?v={integration.version}")
     return True
 
 
