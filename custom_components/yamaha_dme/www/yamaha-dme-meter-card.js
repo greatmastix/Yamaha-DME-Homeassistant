@@ -62,14 +62,14 @@ class YamahaDmeMeterCard extends HTMLElement {
       name: "Name",
       icon: "Icon",
       min: "Lowest level",
-      interval: "Time between readings",
+      interval: "Time between readings (longer if the DME can't keep up)",
     };
     return {
       schema: [
         {
           name: "entities",
           required: true,
-          selector: { entity: { multiple: true, filter: { domain: "sensor", integration: "yamaha_dme" } } },
+          selector: { entity: { multiple: true, reorder: true, filter: { domain: "sensor", integration: "yamaha_dme" } } },
         },
         { name: "name", selector: { text: {} } },
         { name: "icon", selector: { icon: {} } },

@@ -13,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from . import protocol
 from .client import DmeClient, DmeError
-from .const import METER_CYCLE_MS
+from .const import MAX_RESPONSE_TIME, METER_CYCLE_MS
 from .params import ParameterSpec
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,6 +37,9 @@ class DmeHub:
         self._listeners: defaultdict[int, list[Callable[[], None]]] = defaultdict(list)
         self._sync_task: asyncio.Task[None] | None = None
         self._meter_cycle = METER_CYCLE_MS
+        self._meter_cycle_limit = 0  # fastest rate the DME keeps up with, once known
+        self._meter_watch: asyncio.Task[None] | None = None
+        self._meter_readings = 0  # received since the watch last looked
         self._meter_subscribers: list[tuple[int, int, Callable[[protocol.Notification], None]]] = []
         self._meter_stored: dict[int, float] = {}  # time of the last meter value given to entities
         client.add_notification_listener(self._on_notification)
@@ -53,8 +56,9 @@ class DmeHub:
 
     async def async_stop(self) -> None:
         """Stop meters and close the connection."""
-        if self._sync_task:
-            self._sync_task.cancel()
+        for task in (self._sync_task, self._meter_watch):
+            if task:
+                task.cancel()
         if self.client.available:
             for spec in self.specs:
                 if spec.is_meter:
@@ -108,6 +112,7 @@ class DmeHub:
         if note.kind in (protocol.NOTIFY_PRM, protocol.NOTIFY_VOL):
             value: Any = note.value
         elif note.kind == protocol.NOTIFY_MTR:
+            self._meter_readings += 1
             for index, _, update in self._meter_subscribers:
                 if index == note.index:
                     update(note)
@@ -133,6 +138,7 @@ class DmeHub:
     def _on_availability(self, available: bool) -> None:
         self._notify()
         if available:
+            self._meter_cycle_limit = 0
             self._start_sync()
 
     def _start_sync(self) -> None:
@@ -157,12 +163,37 @@ class DmeHub:
             await self._send(protocol.start_cyclic_meter(spec.index))
 
     def _update_meter_cycle(self) -> None:
-        """Use the fastest rate any card asks for."""
+        """Use the fastest rate any card asks for, as far as the DME keeps up."""
         cycle = min([METER_CYCLE_MS, *(cycle for _, cycle, _ in self._meter_subscribers)])
+        cycle = min(METER_CYCLE_MS, max(cycle, self._meter_cycle_limit))
         if cycle != self._meter_cycle:
             self._meter_cycle = cycle
             if self.available:
                 self.hass.async_create_background_task(self._start_meters(), "yamaha_dme_meters")
+        if cycle < METER_CYCLE_MS and (self._meter_watch is None or self._meter_watch.done()):
+            self._meter_watch = self.hass.async_create_background_task(
+                self._watch_meters(), "yamaha_dme_meter_watch"
+            )
+
+    async def _watch_meters(self) -> None:
+        """Slow down fast meters if the DME answers late, as levels are then late too."""
+        meters = [s for s in self.specs if s.is_meter]
+        while self._meter_cycle < METER_CYCLE_MS:
+            self._meter_readings = 0
+            start = self.hass.loop.time()
+            await asyncio.sleep(1)
+            await self._send(protocol.get_current_scene())
+            if not self.available or self.client.response_time <= MAX_RESPONSE_TIME:
+                continue
+            # With a full queue, readings arrive as fast as the DME can send them.
+            # Stay 20% below that. Stopping the meters first empties the queue.
+            elapsed_ms = (self.hass.loop.time() - start) * 1000
+            sustainable = 1.25 * len(meters) * elapsed_ms / max(1, self._meter_readings)
+            self._meter_cycle_limit = round(max(sustainable, self._meter_cycle * 1.25))
+            for spec in meters:
+                await self._send(protocol.stop_cyclic_meter(spec.index))
+            self._update_meter_cycle()
+            _LOGGER.debug("Meters were late, now every %d ms", self._meter_cycle)
 
     async def _send(self, command: protocol.Command) -> None:
         try:

@@ -115,13 +115,14 @@ entities:
   - sensor.yamaha_dme_sub_post
 name: Levels
 min: -60        # left end of the scale in dB
-interval: 100   # ms between readings (50-500)
+interval: 100   # fastest time between readings in ms (50-500)
 ```
 
 * The card smooths the movement between readings, so the bars run slightly behind the sound.
 * The DME only sends fast readings while the card is visible, and they bypass the history database.
   The sensors themselves update every 0.5 s as before.
-* All meters share the serial connection. If other controls react slowly, use a longer interval.
+* Every Level Meter in the list shares the serial connection. If the DME can't keep up, readings are
+  slowed down after a few seconds, so levels don't lag. Fewer meters in the list allow a faster rate.
 
 ## Behaviour and limits
 
