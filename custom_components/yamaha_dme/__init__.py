@@ -2,19 +2,29 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from serialx import Parity, StopBits, open_serial_connection
 
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .client import DmeClient
-from .const import CONF_PARAMETERS, CONF_PORT
+from .const import CONF_PARAMETERS, CONF_PORT, DOMAIN
 from .hub import DmeHub
 from .params import resolve_rows
 from .protocol import BAUDRATE
 
 type DmeConfigEntry = ConfigEntry[DmeHub]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+CARD = "yamaha-dme-eq-card.js"
 
 
 def make_client(port: str) -> DmeClient:
@@ -29,6 +39,17 @@ def make_client(port: str) -> DmeClient:
         return await open_serial_connection(url=port, **settings)
 
     return DmeClient(connect)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Make the EQ card available to dashboards."""
+    url = f"/{DOMAIN}/{CARD}"
+    path = Path(__file__).parent / "www" / CARD
+    await hass.http.async_register_static_paths([StaticPathConfig(url, str(path), True)])
+    # The version makes browsers load the new card after an update.
+    integration = await async_get_integration(hass, DOMAIN)
+    add_extra_js_url(hass, f"{url}?v={integration.version}")
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DmeConfigEntry) -> bool:
