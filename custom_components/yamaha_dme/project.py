@@ -1,6 +1,7 @@
 """Read the Remote Control Setup List from a DME Designer project file (.daf).
 
-A .daf file is XML, XORed with a fixed 64-byte key. The setup list is stored in
+A .daf file is XML, XORed with a fixed 64-byte key that starts at a different
+position each time DME Designer saves. The setup list is stored in
 ``ExternalControlMap``; components are referenced by GUID, elements and
 parameters only by number.
 
@@ -33,7 +34,7 @@ _KEY = bytes.fromhex(
     "0c0d0e0f102030405060708090a0b0c0665533cc5665002211aabb8899123456"
     "7889abcdef00112233445566778899aabbccddeeff0102030405060708090a0b"
 )
-_HEADER = b"DME Designer:ProjectFile:"
+_START = b"<!DOCTYPE DME>"
 _FUNCTIONS = {"1": FUNCTION_PARAMETER, "2": FUNCTION_METER}
 
 # (component type, element number, parameter number) -> names in DME Designer.
@@ -44,6 +45,7 @@ _PARAMETER_NAMES = {
     ("SpeakerProcessor", 2, 2): ("Band", "LPFFrequency"),
     ("SpeakerProcessor", 4, 0): ("PEQ", "Q"),
     ("SpeakerProcessor", 4, 1): ("PEQ", "Frequency"),
+    ("SpeakerProcessor", 4, 2): ("PEQ", "Gain"),
 }
 
 type Row = dict[str, Any]
@@ -58,16 +60,21 @@ class ProjectError(ValueError):
         self.key = key
 
 
-def scramble(data: bytes) -> bytes:
+def scramble(data: bytes, start: int) -> bytes:
     """Scramble or unscramble a project file (XOR is its own inverse)."""
-    return bytes(a ^ b for a, b in zip(data, cycle(_KEY)))
+    return bytes(a ^ b for a, b in zip(data, cycle(_KEY[start:] + _KEY[:start])))
+
+
+def _unscramble(data: bytes) -> bytes:
+    for start in range(len(_KEY)):
+        if scramble(data[: len(_START)], start) == _START:
+            return scramble(data, start)
+    raise ProjectError("invalid_project")
 
 
 def read_project(data: bytes) -> list[tuple[str, list[Row]]]:
     """Return (device label, setup list rows) for each DME that has a setup list."""
-    xml = scramble(data)
-    if _HEADER not in xml[:200]:
-        raise ProjectError("invalid_project")
+    xml = _unscramble(data)
     if b"<Password></Password>" not in xml:
         raise ProjectError("protected_project")
     try:

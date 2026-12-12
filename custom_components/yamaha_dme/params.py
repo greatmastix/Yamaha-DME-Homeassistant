@@ -281,11 +281,12 @@ def resolve_row(row: Mapping[str, Any], position: int = 1) -> ParameterSpec:
     if unit is None and function == FUNCTION_PARAMETER:
         unit = guess_unit(parameter, type_)
 
+    raw_db = any(v is not None and abs(v) > 200 for v in (minimum, maximum))
     scale = _to_float(row.get(ROW_SCALE))
     if scale is None:
-        # Only "dB" type rows use dB x 100 (e.g. -13801..1000); "--" rows are
-        # reported in the units DME Designer shows (e.g. -90..0, 20..20000).
-        scale = 100.0 if type_ == TYPE_DB else 1.0
+        # "dB" rows use dB x 100 (-13801..1000), and so do some "--" rows such as
+        # an EQ gain (-1800..1800). Others use plain units (threshold: -90..0).
+        scale = 100.0 if type_ == TYPE_DB or (unit == UNIT_DB and raw_db) else 1.0
     if scale <= 0:
         raise RowError("invalid_scale", position)
     step = _to_float(row.get(ROW_STEP))
@@ -294,10 +295,9 @@ def resolve_row(row: Mapping[str, Any], position: int = 1) -> ParameterSpec:
 
     # DME Designer shows dB method faders as raw values (-13801 .. 1000) and
     # other parameters in display units (-90 .. 0). Normalise to display units.
-    if unit == UNIT_DB and scale == 100:
-        if any(v is not None and abs(v) > 200 for v in (minimum, maximum)):
-            minimum = None if minimum is None else minimum / 100
-            maximum = None if maximum is None else maximum / 100
+    if unit == UNIT_DB and scale == 100 and raw_db:
+        minimum = None if minimum is None else minimum / 100
+        maximum = None if maximum is None else maximum / 100
 
     if type_ == TYPE_CURVE:
         if maximum is None:

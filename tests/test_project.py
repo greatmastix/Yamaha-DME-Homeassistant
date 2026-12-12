@@ -15,7 +15,8 @@ CONTROLS = [
     (4, 1, "Audio Detector", 0, 0, "-90", "0"),
     (5, 1, "Speaker Processor Sub", 4, 0, "0", "112"),
     (6, 1, "Speaker Processor Sub", 4, 1, "20.000000", "20000.000000"),
-    (7, 1, "Speaker Processor Sub", 4, 7, "0", "1"),
+    (7, 1, "Speaker Processor Sub", 4, 2, "-1800", "1800"),
+    (8, 1, "Speaker Processor Sub", 4, 7, "0", "1"),
 ]
 COMPONENTS = {
     "Main": "Fader",
@@ -33,7 +34,7 @@ def _control(index, func, component, element, number, low, high) -> str:
     )
 
 
-def make_project(devices=("DME24N",), controls=CONTROLS, password="") -> bytes:
+def make_project(devices=("DME24N",), controls=CONTROLS, password="", key_start=0) -> bytes:
     """Build a scrambled project file with the structure DME Designer writes."""
     cpts = "".join(
         f"<Cpt><GUID>{{{name}}}</GUID><Name>{name}</Name><DBSpec><DatabaseName>{kind}</DatabaseName></DBSpec></Cpt>"
@@ -51,7 +52,7 @@ def make_project(devices=("DME24N",), controls=CONTROLS, password="") -> bytes:
         f"<FileSecurity><Password>{password}</Password></FileSecurity><Main><DSPMap>{dsps}</DSPMap>"
         f"<ZoneConfig><Name>Configuration1</Name>{configs}</ZoneConfig></Main></FileInfo>"
     )
-    return p.scramble(xml.encode() + b"\xb4\xbf52")
+    return p.scramble(xml.encode() + b"\xb4\xbf52", key_start)
 
 
 class ProjectTests(unittest.TestCase):
@@ -70,12 +71,20 @@ class ProjectTests(unittest.TestCase):
                 (5, "Component:Audio Detector:Detect:1:1:Threshold", "-90", "0", "none"),
                 (6, "Component:Speaker Processor Sub:PEQ:1:1:Q", "0", "112", "none"),
                 (7, "Component:Speaker Processor Sub:PEQ:1:1:Frequency", "20", "20000", "none"),
-                (8, "Component:Speaker Processor Sub:Element 4:1:1:Element 4 Parameter 7", "0", "1", "none"),
+                (8, "Component:Speaker Processor Sub:PEQ:1:1:Gain", "-1800", "1800", "none"),
+                (9, "Component:Speaker Processor Sub:Element 4:1:1:Element 4 Parameter 7", "0", "1", "none"),
             ],
         )
         specs = params.resolve_rows(rows)
         self.assertEqual(specs[3].control, "binary_sensor")
-        self.assertEqual(specs[7].name, "Speaker Processor Sub Element 4 Parameter 7")
+        gain = specs[7]
+        self.assertEqual((gain.min, gain.max, gain.step, gain.native_to_raw(-6.5)), (-18, 18, 0.1, -650))
+        self.assertEqual(specs[8].name, "Speaker Processor Sub Element 4 Parameter 7")
+
+    def test_key_position_changes_with_every_save(self) -> None:
+        expected = p.read_project(make_project())
+        for start in range(64):
+            self.assertEqual(p.read_project(make_project(key_start=start)), expected)
 
     def test_several_devices(self) -> None:
         devices = p.read_project(make_project(devices=("A", "B")))
