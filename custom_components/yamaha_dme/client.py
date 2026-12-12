@@ -112,6 +112,7 @@ class DmeClient:
         """Initialize the client."""
         self._connect = connect
         self.command_interval = command_interval
+        self.response_time = 0.0  # seconds the DME took to acknowledge the last command
         self.reply_timeout = reply_timeout
         self.scene_timeout = scene_timeout
         self.heartbeat_interval = heartbeat_interval
@@ -369,12 +370,14 @@ class DmeClient:
             try:
                 async with asyncio.timeout(pending.timeout):
                     ok = await inflight.ack
+                    self.response_time = time.monotonic() - self._last_send
                     if not ok:
                         raise DmeCommandError(f"DME rejected command: {command}")
                     if command.reply_key is None:
                         return None
                     return await inflight.data
             except TimeoutError:
+                self.response_time = pending.timeout
                 self._failures += 1
                 _LOGGER.debug(
                     "No reply to %s (attempt %d/%d)", command, attempt + 1, attempts
