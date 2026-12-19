@@ -341,6 +341,8 @@ class YamahaDmeEqCard extends HTMLElement {
       if (point.gain) this._set(point.gain, Math.round(scales.db(y - grab[1]) * 10) / 10);
     });
     for (const type of ["pointerup", "pointercancel"]) element.addEventListener(type, () => (grab = undefined));
+    // Some Android browsers ignore touch-action on SVG and start scrolling the page mid-drag.
+    element.addEventListener("touchmove", (event) => event.cancelable && event.preventDefault(), { passive: false });
     element.addEventListener("dblclick", () => {
       if (this._value(point.gain) !== undefined) this._set(point.gain, 0);
     });
